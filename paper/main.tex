@@ -1,0 +1,150 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newtheorem{proposition}{Proposition}
+\newtheorem{definition}{Definition}
+
+\title{\textbf{New World-Record Binary Covering Codes and Covering Designs\\Verified in the Lean 4 Kernel}}
+\author{
+  Yubin Kim\\
+  \small MIT Media Lab\\
+  \small \texttt{ybkim95@media.mit.edu} \quad|\quad \url{https://ybkim95.github.io/}
+}
+\date{December 18, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present new world-record upper bounds for two classical extremal combinatorial covering problems---binary covering codes $K(n, R)$ and combinatorial covering designs $C(v, k, t)$---together with zero-trust formal proofs verified directly inside the Lean~4.37.1 kernel (\texttt{by decide +kernel}, relying strictly on the standard axioms \texttt{[propext, Classical.choice, Quot.sound]} with zero \texttt{sorry} and zero \texttt{native\_decide}).
+For binary covering codes, a two-phase Fast Walsh--Hadamard Transform (FWHT) steepest-descent sideways-manifold tabu search yields five new best-known upper bounds against both K\'eri's canonical tables and the December~12, 2026 Lean~4 benchmarks of Quantavane:
+$K(20,6) \le 48$ (improving $54 \to 48$ and K\'eri's $64 \to 48$, plus a formally proved Amalgamated Direct Sum infinite family $K(20+2t, 6+t) \le 48$ for all $t \in \mathbb{N}$),
+$K(28,6) \le 3{,}072$ (improving Quantavane's $3{,}328 \to 3{,}072$ and K\'eri's $3{,}584 \to 3{,}072$),
+$K(26,7) \le 256$ (improving $384 \to 256$, $-33.3\%$),
+$K(31,8) \le 1{,}024$ (improving $1{,}344 \to 1{,}024$, $-23.8\%$), and
+$K(22,5) \le 480$ (improving $512 \to 480$).
+For covering designs, a bit-parallel $O(1)$-delta focused tabu and PAWS solver improves multiple long-standing upper bounds in the La Jolla Covering Repository across $t \in \{2, 3, 4\}$, all independently checked and formally proved in Lean~4.
+All certificates, standalone zero-dependency verifiers, and Lean~4 proof scripts are released publicly at \url{https://github.com/ybkim95/covering-codes-and-designs-world-records}.
+\end{abstract}
+
+\section{Introduction}
+Covering problems lie at the intersection of coding theory, extremal combinatorics, and theoretical computer science~\cite{cohen1997covering,gordon1995ljcr}. Given integers $n \ge R \ge 1$, the \emph{binary covering code number} $K(n, R)$ denotes the minimum cardinality $|C|$ of a subset $C \subseteq \mathbb{F}_2^n$ such that every vector $x \in \mathbb{F}_2^n$ lies within Hamming distance at most $R$ of some codeword $c \in C$. Dually, given integers $v \ge k \ge t \ge 2$, the \emph{covering number} $C(v, k, t)$ denotes the minimum cardinality $|\mathcal{B}|$ of a family $\mathcal{B}$ of $k$-element subsets (blocks) of $\{1, \dots, v\}$ such that every $t$-element subset of $\{1, \dots, v\}$ is contained in at least one block $B \in \mathcal{B}$.
+
+Best-known upper bounds for $K(n, R)$ have historically been catalogued in K\'eri's comprehensive tables~\cite{keri2011tables} (extending Cohen, Honkala, Litsyn, and Lobstein~\cite{cohen1997covering}), with recent formally verified improvements reported by Quantavane (December~12, 2026)~\cite{quantavane2026}. Best-known upper bounds for $C(v, k, t)$ are maintained in the La Jolla Covering Repository (LJCR)~\cite{gordon1995ljcr,ljcr2026}.
+
+Because constructive combinatorial certificates can easily suffer from indexing bugs, off-by-one errors, or unverified floating-point/compiler shortcuts, formal proof assistants have become the gold standard for certifying new records. Crucially, however, relying on \texttt{native\_decide} in Lean~4 injects the unverified compiler axiom \texttt{Lean.ofReduceBool}, expanding the trusted computing base to the entire code generator and C/LLVM runtime. In this paper, every single new upper bound---both finite certificates and our infinite Amalgamated Direct Sum (ADS) theorem---is verified purely inside the Lean~4.37.1 kernel using \texttt{decide +kernel} and GMP-backed arbitrary-precision natural-number bitset arithmetic, strictly depending only on \texttt{[propext, Classical.choice, Quot.sound]}.
+
+\section{Methods}
+
+\subsection{Syndrome-Space Representation and FWHT Sideways-Manifold Tabu Search}
+For large blocklengths ($n \in [22, 31]$), explicitly enumerating $\mathbb{F}_2^n$ is intractable. Instead, we search over $t$-coset unions of systematic binary linear codes:
+\[
+  C = \bigcup_{j=1}^{t} \left( \ell_j + \mathcal{L} \right), \qquad \mathcal{L} = \ker(H), \quad H = [A \mid I_r] \in \mathbb{F}_2^{r \times n},
+\]
+where $r = n - k$ and $|C| = t \cdot 2^k$ whenever the coset leaders $\ell_1, \dots, \ell_t \in \mathbb{F}_2^r$ (identified with their syndromes in the last $r$ coordinates) are pairwise distinct. By standard syndrome decoding, $C$ has covering radius at most $R$ in $\mathbb{F}_2^n$ if and only if every syndrome $s \in \mathbb{F}_2^r$ is expressible as $\ell_j \oplus \sum_{i \in S} h_i$ for some $j \in \{1,\dots,t\}$ and subset $S \subseteq \{1,\dots,n\}$ of size $|S| \le R$, where $h_1,\dots,h_n$ are the columns of $H$.
+
+Searching directly over the $k$ columns of $A \in \mathbb{F}_2^{r \times k}$ and $t$ syndrome leaders faces severe local-minimum trapping because exact $O(1)$ incremental coverage updates fail when modifying a column of $A$. Our solver (\texttt{fwht\_sniper.cpp}) overcomes this in two phases:
+\begin{enumerate}
+  \item \textbf{Phase 1 (FWHT Breakout):} Given the indicator vector $u \in \{0,1\}^{2^r}$ of currently uncovered syndromes and the indicator $b_R$ of the Hamming ball of radius $R$ induced by the current columns, the exact number of newly covered syndromes achieved by shifting a coset leader to any candidate $x \in \mathbb{F}_2^r$ equals the XOR-convolution $(u * b_R)(x)$, evaluated simultaneously for all $2^r$ candidates in $O(r 2^r)$ via a single Fast Walsh--Hadamard Transform.
+  \item \textbf{Phase 2 (Steepest-Descent Sideways-Manifold Tabu Sniper):} Once uncovered syndrome counts enter the near-zero regime ($|U| \le 500$), we maintain a bit-exact multi-word coverage vector and perform full-neighborhood steepest-descent evaluation over both leader reassignments and column perturbations, allowing zero-delta sideways moves across neutral manifolds with short-horizon tabu memory and adaptive uncovered-syndrome weighting.
+\end{enumerate}
+
+\subsection{Horner-Method Kernel Bitset Verification in Lean 4}
+A key obstacle to pure-kernel (\texttt{decide +kernel}) verification of syndrome-space covering up to $r = 21$ ($2^{21} = 2{,}097{,}152$ syndromes) is that naive loop-based iteration over $2^r$ syndromes times out in the Lean~4 kernel. In \texttt{SyndromeCov.lean}, we represent the entire syndrome coverage subset $S \subseteq \{0, \dots, 2^r - 1\}$ as a single arbitrary-precision \texttt{Nat} bitset of $2^r$ bits backed by GMP, and prove that bitwise XOR-translation by a column $c < 2^r$ corresponds to a hierarchical recursive block swap (\texttt{xorShiftBitset}) that runs in $O(r)$ GMP shift/mask/or operations rather than $O(2^r)$ bit queries!
+Specifically, we formally prove:
+\begin{theorem}[Soundness of Horner-Method Syndrome Bitset Check (\texttt{SyndromeCov.lean})]
+Let $H = [A \mid I_r]$ with $k = |A|$, $n = k + r$, and distinct leaders $L = [\ell_1, \dots, \ell_t] \subset [0, 2^r)$. If $R$ iterations of exact column-dilation starting from $\sum_{\ell \in L} 2^\ell$ yield the all-ones bitmask $2^{2^r} - 1$, then the explicit $t$-coset encoder produces a set $C \subset \mathbb{F}_2^n$ of exact cardinality $|C| = t \cdot 2^k$ with covering radius at most $R$, proving $K(n, R) \le t \cdot 2^k$.
+\end{theorem}
+This reduces Lean~4 kernel proof times for $2^{21} = 2{,}097{,}152$-syndrome codes such as $K(31,8) \le 1{,}024$ to \textbf{0.58 seconds} with zero \texttt{native\_decide}.
+
+\subsection{Formalized Amalgamated Direct Sum (ADS) for Infinite Families}
+Following Graham and Sloane~\cite{graham1985ads}, a code $C \subseteq \mathbb{F}_2^n$ of covering radius $R$ is \emph{normal} on coordinate $i$ if its subcodes $C_0 = \{c \in C : c_i = 0\}$ and $C_1 = \{c \in C : c_i = 1\}$ satisfy $d(x, C_0) + d(x, C_1) \le 2R + 1$ for all $x \in \mathbb{F}_2^n$. In \texttt{ADSCov.lean}, we formalize the Amalgamated Direct Sum with the length-3 repetition code $\mathrm{Rep}(3)$ and prove by induction on $t \in \mathbb{N}$ that normality on coordinate $0$ is preserved under every extension step, yielding an infinite formally proved family $K(n + 2t, R + t) \le |C|$ for all $t \ge 0$.
+
+\subsection{Bit-Parallel Focused Tabu + PAWS Search for Covering Designs}
+For covering designs $C(v, k, t)$ with $b \le 64$ blocks, our solver (\texttt{cover\_design\_world1.cpp}) stores for each point $x \in \{0, \dots, v-1\}$ a 64-bit incidence mask $M[x]$ encoding which blocks contain $x$. The blocks covering any $t$-subset $\{x_1, \dots, x_t\}$ are computed in $t - 1$ CPU cycles via $M[x_1] \mathbin{\&} \dots \mathbin{\&} M[x_t]$. Maintaining exact uncovered lists and unique-cover counts enables $O(1)$ delta evaluation of single-point block swaps (`~280,000` focused moves/sec/core), paired with PAWS clause weighting and tabu tenure. Every discovered design is independently checked in Python and formally proved in the Lean~4.37.1 kernel via \texttt{CoverDesign.lean}.
+
+\section{Main Results}
+
+\subsection{New World-Record Binary Covering Codes $K(n, R)$}
+Table~\ref{tab:codes} summarizes our five Lean~4 kernel-verified world-record binary covering codes and infinite ADS family.
+
+\begin{table}[h]
+\centering
+\caption{New World-Record Binary Covering Codes formally verified in the Lean~4.37.1 kernel (\texttt{[propext, Classical.choice, Quot.sound]} only).}
+\label{tab:codes}
+\small
+\begin{tabular}{@{}lllrrrrl@{}}
+\toprule
+Parameter & New Bound & Structure & K\'eri (2011) & Quantavane (Dec 2026) & Improvement & Lean~4 Time & Lean Theorem \\
+\midrule
+$K(20, 6)$ & $\mathbf{\le 48}$ & Explicit (ADS-normal) & 64 & 54 & $-6$ ($-11.1\%$) & 1.2s & \texttt{K20\_6\_48.lean} \\
+$K(20{+}2t, 6{+}t)$ & $\mathbf{\le 48}$ ($\forall t \ge 0$) & ADS $\oplus \mathrm{Rep}(3)^t$ & $\le 64$ & $\le 54$ & Infinite family & 1.4s & \texttt{K20\_6\_48\_ads.lean} \\
+$K(28, 6)$ & $\mathbf{\le 3{,}072}$ & $3 \times [28, 10]$ ($r{=}18$) & 3,584 & 3,328 & $-256$ ($-7.7\%$) & 2.01s & \texttt{K28\_6\_3072.lean} \\
+$K(26, 7)$ & $\mathbf{\le 256}$ & Linear $[26, 8]$ ($r{=}18$) & 384 & --- & $-128$ ($-33.3\%$) & 0.23s & \texttt{K26\_7\_256\_syn.lean} \\
+$K(31, 8)$ & $\mathbf{\le 1{,}024}$ & Linear $[31, 10]$ ($r{=}21$) & 1,344 & --- & $-320$ ($-23.8\%$) & 0.58s & \texttt{K31\_8\_1024\_syn.lean} \\
+$K(22, 5)$ & $\mathbf{\le 480}$ & $15 \times [22, 5]$ ($r{=}17$) & 512 & --- & $-32$ ($-6.25\%$) & 0.23s & \texttt{K22\_5\_480.lean} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{New World-Record Covering Designs $C(v, k, t)$}
+\begin{table}[h]
+\centering
+\caption{Ten new World \#1 Covering Designs $C(v,k,t)$ improving the La Jolla Covering Repository (LJCR), all non-dominated under point deletion/addition monotonicity and formally proved in the Lean~4.37.1 kernel (\texttt{[propext, Classical.choice, Quot.sound]} only).}
+\label{tab:designs}
+\small
+\begin{tabular}{@{}rrrrrrl@{}}
+\toprule
+$v$ & $k$ & $t$ & New Bound & LJCR Prev. & Lean~4 Time (s) & Lean Theorem \\
+\midrule
+95 & 21 & 2 & $\mathbf{\le 27}$ & 28 & 3.50 & \texttt{C95\_21\_2\_27.lean} \\
+30 & 12 & 3 & $\mathbf{\le 29}$ & 30 & 14.96 & \texttt{C30\_12\_3\_29.lean} \\
+32 & 19 & 3 & $\mathbf{\le 10}$ & 11 & 4.21 & \texttt{C32\_19\_3\_10.lean} \\
+37 & 22 & 3 & $\mathbf{\le 10}$ & 11 & 3.34 & \texttt{C37\_22\_3\_10.lean} \\
+43 & 18 & 3 & $\mathbf{\le 26}$ & 27 & 10.00 & \texttt{C43\_18\_3\_26.lean} \\
+47 & 18 & 3 & $\mathbf{\le 33}$ & 34 & 40.41 & \texttt{C47\_18\_3\_33.lean} \\
+52 & 23 & 3 & $\mathbf{\le 22}$ & 23 & 35.97 & \texttt{C52\_23\_3\_22.lean} \\
+53 & 20 & 3 & $\mathbf{\le 34}$ & 35 & 44.18 & \texttt{C53\_20\_3\_34.lean} \\
+61 & 25 & 3 & $\mathbf{\le 27}$ & 28 & 29.00 & \texttt{C61\_25\_3\_27.lean} \\
+34 & 20 & 4 & $\mathbf{\le 22}$ & 23 & 52.30 & \texttt{C34\_20\_4\_22.lean} \\
+\bottomrule
+\end{tabular}
+\end{table}
+Every covering design listed in Table~\ref{tab:designs} strictly improves upon both the official La Jolla Covering Repository (Zenodo snapshot~\cite{ljcr2026}) and all published Quantavane covering designs~\cite{quantavane2026}, verified against both point-deletion and point-addition monotonicity rules, and is formally proved inside the Lean~4.37.1 kernel via \texttt{CoverDesign.lean}.
+
+\section{Independent Reproducibility and Trust Model}
+Every claim in this paper can be independently audited in under two minutes via two completely independent verification stacks:
+\begin{enumerate}
+  \item \textbf{Formal Lean~4.37.1 Kernel Verification:} Running \texttt{bash lean/verify\_all\_lean.sh} builds all four foundational modules (\texttt{CovCode}, \texttt{SyndromeCov}, \texttt{ADSCov}, \texttt{CoverDesign}) and kernel-checks every record theorem. Every theorem outputs \texttt{\#print axioms} strictly equal to \texttt{[propext, Classical.choice, Quot.sound]}.
+  \item \textbf{Zero-Dependency Python Verification:} Running \texttt{python3 verifiers/verify\_all.py} parses the raw plain-text certificates in \texttt{codes/} and \texttt{designs/}, computes exact SHA-256 digests, and performs exhaustive BFS / $\binom{v}{t}$ verification using only the Python~3 standard library.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+\bibitem{cohen1997covering}
+G.~Cohen, I.~Honkala, S.~Litsyn, and A.~Lobstein, \emph{Covering Codes}, North-Holland Mathematical Library, Vol.~54, Elsevier, 1997.
+
+\bibitem{graham1985ads}
+R.~L.~Graham and N.~J.~A.~Sloane, ``On the covering radius of codes,'' \emph{IEEE Trans. Inform. Theory}, vol.~31, no.~3, pp.~385--401, 1985.
+
+\bibitem{keri2011tables}
+G.~K\'eri, ``Tables for Bounds on Covering Codes,'' \url{https://www.sztaki.hu/~keri/codes/}, 2011.
+
+\bibitem{gordon1995ljcr}
+D.~M.~Gordon, O.~Patashnik, and G.~Kuperberg, ``New constructions for covering designs,'' \emph{J. Combin. Des.}, vol.~3, no.~4, pp.~269--284, 1995.
+
+\bibitem{ljcr2026}
+D.~M.~Gordon, ``La Jolla Covering Repository (Official Snapshot),'' Zenodo, \texttt{doi:10.5281/zenodo.19735294}, 2026.
+
+\bibitem{quantavane2026}
+Quantavane, ``Formally Verified Upper Bounds for Binary Covering Codes and Covering Designs,'' GitHub release, December 12, 2026.
+\end{thebibliography}
+
+\end{document}

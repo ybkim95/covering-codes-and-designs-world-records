@@ -1,0 +1,4 @@
+# PROVED WORLD #1 LINEAR CODE: K(26, 7) <= 256 ([26, 8] linear code, r=18)
+n=26 k=8 R=7 t=1
+A_cols: 40675 131089 211064 239078 117167 191508 149338 80789
+leaders: 0
