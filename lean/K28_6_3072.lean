@@ -1,6 +1,6 @@
 import SyndromeCov
 open SyndromeCov CovCode
--- Discovered by Yubin Kim (MIT Media Lab, https://ybkim95.github.io/), December 2026
+-- Discovered by Yubin Kim (MIT, https://ybkim95.github.io/), December 2026
 -- New World #1 Upper Bound: K(28, 6) <= 3072 (3 coset(s) of [28, 10] linear code, r=18)
 -- 
 -- Source: K28_6_3072.txt | sha256: 69b5eb3a6e411ef8ce83979a1da97379af74f3cc4cd9f6474416a20439ab170f

@@ -1,6 +1,6 @@
 import CovCode
 open CovCode
--- Discovered by Yubin Kim (MIT Media Lab, https://ybkim95.github.io/), December 2026
+-- Discovered by Yubin Kim (MIT, https://ybkim95.github.io/), December 2026
 -- New World #1 Upper Bound: K(20, 6) <= 48 (improves Quantavane Dec 12 2026 K(20,6)<=54 & Keri 64)
 -- Source file: WORLD1_K20_6_48.txt | sha256: 4f4532c81a0accff48314b81fdc3b0afdc67a35d2c8dc3d53938e084a6071424 | 48 distinct sorted codewords in F_2^20
 def K20_6_48 : List Nat := [

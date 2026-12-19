@@ -1,12 +1,12 @@
 cff-version: 1.2.0
-message: "If you use these formally verified binary covering codes, covering designs, or Lean 4 kernel proofs, please cite this work."
-title: "New World-Record Binary Covering Codes and Covering Designs Verified in the Lean 4 Kernel"
+message: "If you use these formally verified binary covering codes, Lean 4 kernel proofs, or formal covering design certificates, please cite this work."
+title: "Five New World-Record Binary Covering Codes Formally Verified in the Lean 4 Kernel"
 authors:
   - family-names: Kim
     given-names: Yubin
-    affiliation: MIT Media Lab
+    affiliation: MIT
     website: "https://ybkim95.github.io/"
-date-released: 2026-12-18
+date-released: 2026-12-19
 license: CC-BY-4.0
 url: "https://github.com/ybkim95/covering-codes-and-designs-world-records"
 keywords:

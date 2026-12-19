@@ -1,6 +1,6 @@
 import CoverDesign
 open CoverDesign
--- Discovered by Yubin Kim (MIT Media Lab, https://ybkim95.github.io/), December 2026
+-- Discovered by Yubin Kim (MIT, https://ybkim95.github.io/), December 2026
 -- New World #1 Covering Design: C(30, 12, 3) <= 29 (improves La Jolla Covering Repository 30 -> 29)
 def C30_12_3_29 : List Nat := [956637868, 942970192, 674296168, 550738956, 655921795, 692214480, 265290563, 289748580, 977677345, 1015829570, 135990732, 389351450, 597694345, 747122810, 708923605, 70348323, 294633737, 340043178, 284975280, 42706736, 191399497, 610998534, 302397673, 71624090, 339083807, 212043974, 25734453, 120742950, 311216908]
 theorem C30_12_3_29_card : C30_12_3_29.length = 29 := rfl
